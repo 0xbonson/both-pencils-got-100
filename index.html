@@ -223,11 +223,58 @@ h1{word-spacing:.065em;letter-spacing:-.04em}
  #printout .strip{height:20px}
  #printout .strip i.fill{background:#aaa;print-color-adjust:exact;-webkit-print-color-adjust:exact}
 }
+#create{color:var(--blue)}
+#compose{margin-bottom:16px}
+.targets button[aria-pressed=true]{background:#e7eeff;box-shadow:inset 0 0 0 2px var(--blue);color:#16398f}
+.written{display:grid;gap:4px}
+.written input{border:none;background:#eeeadd;border-radius:4px;width:58px;height:49px;text-align:center;font:750 31px dmsans;color:var(--ink)}
+.written input+input{border-top:2px solid;border-radius:0 0 4px 4px}
+.written input:focus-visible{outline:3px solid var(--blue)}
+#response{color:var(--blue);font-weight:650;margin-block:12px}
+.shade{display:flex;align-items:center;gap:10px;margin:22px 0}
+.shade b{width:2em}
+.shade>div,.equalBar{display:flex;flex:1;border:2px solid var(--ink);background:white}
+.shade button{flex:1;min-width:0;padding:0;height:54px}
+.shade button+button{border-left:1px solid var(--ink)}
+.shade button:focus-visible{outline-offset:-4px}
+.shade button:hover{box-shadow:inset 0 0 0 2px var(--blue)}
+.paint{background:#ffbd40}
+.shade+.shade .paint,.equalLine+.equalLine .paint{background:#61c7ba}
+.equalLine{margin:14px 0}
+.equalBar{height:37px;margin-top:5px}
+.equalBar i{flex:1}
+.equalBar i+i{box-shadow:inset 1px 0 #202535aa}
+.equalBar .extra{background-image:repeating-linear-gradient(125deg,#202535a0 0 2px,transparent 2px 6px)!important}
+.difference{color:var(--blue);font:700 28px caveat;text-align:center}
+@media(max-width:600px){
+ .brand{display:none}
+ nav{width:100%;justify-content:space-between;gap:4px}
+ .targets button{padding:10px 6px}
+ #lang{padding:3px 7px;font-size:12px}
+}
+@media(max-width:405px){nav .icon{display:none}nav{font-size:12px}.author .controls{gap:6px}.author .go{padding:8px}.author .go .icon{display:none}}
+@media(max-width:480px), (max-height:620px) {
+  .author,.proof,.partner{padding:18px 14px}
+  .author h2,.proof h2,.partner h2{font-size:24px;padding-right:36px}
+  .author p,.proof p,.partner p{font-size:15px;margin:10px 0}
+  .targets button{padding:7px 4px;font-size:16px}
+  .targets small{font-size:13px;line-height:1.2}
+  .author .bigpair{margin:12px auto}
+  .written input{height:40px;font-size:25px}
+  .equalLine,.shade{margin:11px 0}
+  .proof .difference{font-size:21px;word-spacing:-.05em}
+  .proof .controls{gap:6px;font-size:14px}
+  .proof .go{padding-inline:8px}
+  .partner .shade button{height:45px}
+}
+button{-webkit-tap-highlight-color:transparent}
+button:active:not(:disabled){filter:brightness(.9)}
+.partner #response{min-height:1.5em}
 </style>
 </head>
 <body>
 <header><div class="brand" id="brand"></div><nav>
-<button id="guide"></button><button id="lang"></button>
+<button id="create"></button><button id="guide"></button><button id="lang"></button>
 </nav></header>
 <main id="desk"></main>
 <div id="announce" role="status" class="sr"></div>
@@ -243,14 +290,14 @@ function read([a,b,c,d]) {
   if (a*d===c*b) return 'equal';
   if (a===c) return 'top';
   if (b-a===d-c) return 'gap';
-  return {key:a*d>c*b, pip:a>c, dot:b-a<d-c};
+  return {key:a*d>c*b, max:a>c, dot:b-a<d-c};
 }
 function check(base, row) {
   const r=read(row);
   if (typeof r==='string') return r;
   if(r.key!==read(base).key) return 'side';
   if(row.filter((n,i)=>n!==base[i]).length!==1) return 'change';
-  if(r.pip!==r.key) return 'pip';
+  if(r.max!==r.key) return 'max';
   if(r.dot!==r.key) return 'dot';
   return 'both';
 }
@@ -259,7 +306,7 @@ function moves(base) {
   for(let i=0;i<4;i++) for(let n=1;n<=9;n++){
     const row=base.slice();row[i]=n;
     const who=check(base,row);
-    if(who==='pip'||who==='dot')result.push({i,n,who,row});
+    if(who==='max'||who==='dot')result.push({i,n,who,row});
   }
   return result;
 }
@@ -278,10 +325,10 @@ function fresh(){
   for(let a=1;a<9;a++)for(let b=a+1;b<=9;b++)
     for(let c=1;c<a;c++)for(let d=c+1;d<=9;d++){
       const q=[a,b,c,d],r=read(q);
-      if(r.key&&r.pip&&r.dot&&moves(q).length)pool.push(q);
+      if(r.key&&r.max&&r.dot&&moves(q).length)pool.push(q);
     }
   const stock=shuffled(pool);
-  return shuffled(['pip','dot','pip','dot'].map((target,i)=>{
+  return shuffled(['max','dot','max','dot'].map((target,i)=>{
     const k=stock.findIndex(q=>moves(q).some(m=>m.who===target));
     const [a,b,c,d]=stock.splice(k,1)[0];
     return i<2?[a,b,c,d]:[c,d,a,b];
@@ -293,9 +340,27 @@ const followups=[
  [[7,9,3,4],[2,3,6,8],[5,8,1,2]]
 ];
 
+// Count both bars in the smallest common unit, without rounding their lengths.
+function samePieces([a,b,c,d]){
+  let x=b,y=d;
+  while(y) [x,y]=[y,x%y];
+  const total=b*d/x;
+  return {total,left:a*(total/b),right:c*(total/d)};
+}
+function seenPair(q,examples){
+  const reversed=[q[2],q[3],q[0],q[1]];
+  return examples.some(row=>row.every((n,i)=>n===q[i])||row.every((n,i)=>n===reversed[i]));
+}
+function challenge(q,target,examples){
+  const r=read(q);
+  if(typeof r==='string')return r;
+  if(seenPair(q,examples))return 'repeat';
+  return r[target]!==r.key?'ready':r.max===r.dot?'agree':'other';
+}
+
 // Original drawings in a shared 200 by 220 coordinate space.
 function pencil(who,caught=false){
- const pip=who==='pip', paint=pip?'#ffb52c':'#59c7bb',shade=pip?'#ed7629':'#159492';
+ const max=who==='max', paint=max?'#ffb52c':'#59c7bb',shade=max?'#ed7629':'#159492';
  const dark='#202535';
  return `<svg class="pal ${who}" viewBox="0 0 200 220" aria-hidden="true" fill="none" stroke="${dark}" stroke-linecap="round" stroke-linejoin="round" stroke-width="3.4">
  <ellipse cx="99" cy="208" rx="75" ry="6" fill="${dark}" opacity=".14" stroke="none"/>
@@ -305,7 +370,7 @@ function pencil(who,caught=false){
  <path d="M123 183l12-7q7 3 9 12 27-4 32 11 1 10-46 6l-2-10-9-6z"/>
  <path d="M22 200q25 4 46-1m62 0q26 5 45-1M50 188l-4 5m-3-5-4 4m109-4 4 5m3-5 4 4" stroke-width="2"/>
  </g>
- <g transform="rotate(${pip?-10:11} 100 114)">
+ <g transform="rotate(${max?-10:11} 100 114)">
  <path d="M74 48V30Q74 16 86 16h27q13 0 13 14v18" fill="#fb897e"/>
  <path d="M81 31q0-9 8-9" stroke="#ffcfbf" stroke-width="5"/>
  <path d="M68 46h64v89l-32 45-32-45Z" fill="#ffe1b2"/>
@@ -317,10 +382,10 @@ function pencil(who,caught=false){
  <rect x="66" y="36" width="68" height="21" rx="4" fill="#dce5f0"/>
  <path d="M70 41h60M70 51h60M80 43v5m5-5v5m34-5v5" stroke-width="1.7"/>
  <g class="face">
- ${pip?`<g fill="#fffdf6"><circle cx="80" cy="86" r="17"/><circle cx="116" cy="86" r="17"/></g>`:`<path d="M74 71l12 3m21 0 9-5"/>`}
+ ${max?`<g fill="#fffdf6"><circle cx="80" cy="86" r="17"/><circle cx="116" cy="86" r="17"/></g>`:`<path d="M74 71l12 3m21 0 9-5"/>`}
  ${caught?`<path d="M78 81l9 9m-9 0 9-9m21 0 9 9m-9 0 9-9"/><ellipse cx="97" cy="112" rx="6" ry="7" fill="${dark}"/>`:`
- <g fill="${dark}"><ellipse cx="${pip?85:82}" cy="86" rx="4" ry="8"/><ellipse cx="${pip?118:108}" cy="86" rx="4" ry="8"/></g>
- <path d="${pip?'M87 109q13 17 23-2':'M81 102q12 6 26 0-8 26-26 0Z'}" fill="${pip?'none':dark}"/>
+ <g fill="${dark}"><ellipse cx="${max?85:82}" cy="86" rx="4" ry="8"/><ellipse cx="${max?118:108}" cy="86" rx="4" ry="8"/></g>
+ <path d="${max?'M87 109q13 17 23-2':'M81 102q12 6 26 0-8 26-26 0Z'}" fill="${max?'none':dark}"/>
  <path d="M72 105l6-2m39 0 6 1" stroke="#bd4538" stroke-width="4"/>`}
  </g></g>
  <g stroke-width="4"><path d="M67 110Q40 142 25 99M132 112q24 24 37-19"/></g>
@@ -346,16 +411,103 @@ function icon(k){
 }
 const ring=`<svg aria-hidden="true" viewBox="0 0 80 88" fill="none" class="ring" preserveAspectRatio="none"><path d="M55 7C20-5 3 20 6 49s19 39 42 33 30-30 24-53Q66 5 40 4" stroke="currentColor" stroke-width="3.4" stroke-linecap="round"/></svg>`;
 
+// Two learners use the same screen. No names, storage or web requests.
+function writeQuestion(target='dot'){
+  const input=i=>`<input inputmode="numeric" autocomplete="off" maxlength="1" pattern="[1-9]" required
+    aria-label="${side(i<2)} ${i%2?t('bottom','bawah'):t('top','atas')}" placeholder="?">`;
+  const group=i=>`<span class="written">${input(i)}${input(i+1)}</span>`;
+  show(t('Write a question','Buat soal sendiri'),`
+    <p>${t('Who do you want to fool?','Siapa yang ingin kamu kecoh?')}</p>
+    <div class="answers targets">${['max','dot'].map(w=>`<button data-target="${w}" aria-pressed="${target===w}">${nameOf(w)}<small>${rule(w)}</small></button>`).join('')}</div>
+    <form id="write">
+    <p>${t('Write two new fractions below 1. Use digits 1 to 9. Only your pencil should get it wrong.','Buat dua pecahan baru di bawah 1. Pakai angka 1 sampai 9. Hanya pensil pilihanmu yang boleh salah.')}</p>
+    <div class="bigpair">${group(0)} ${t('or','atau')} ${group(2)}</div>
+    <div role="status" id="response"></div>
+    <div class="controls"><button type="button" id="clear">${t('Clear','Hapus')}</button><button type="submit" class="go" id="pass">${t('Pass to a friend','Giliran temanmu')} ${icon('arrow')}</button></div>
+    </form>`,'author');
+  const fields=[...$('write').querySelectorAll('input')];
+  const values=()=>fields.map(input=>Number(input.value));
+  modal.querySelectorAll('[data-target]').forEach(b=>b.onclick=()=>{
+    target=b.dataset.target;
+    modal.querySelectorAll('[data-target]').forEach(btn=>btn.setAttribute('aria-pressed',btn===b));
+    $('response').textContent='';
+  });
+  fields.forEach((field,i)=>{
+    field.onfocus=()=>field.select();
+    field.oninput=()=>{
+      $('response').textContent='';
+      if(!/^[1-9]$/.test(field.value))field.value='';
+      if(field.value&&fields[i+1]&&!fields[i+1].value)fields[i+1].focus();
+    };
+  });
+  $('clear').onclick=()=>{fields.forEach(f=>f.value='');$('response').textContent='';fields[0].focus()};
+  $('write').onsubmit=e=>{
+    e.preventDefault();
+    const q=values(),result=challenge(q,target,[...base,...rows,...transfer.slice(0,answers.length)]);
+    if(result==='ready'){drawQuestion(q,target);return}
+    const messages={
+      repeat:t('That pair was on this quiz. Try a new pair.','Pasangan ini sudah muncul. Coba buat yang baru.'),
+      agree:t('Both pencils pick the same side. Can you make them disagree?','Kedua pensil memilih sisi yang sama. Bagaimana agar mereka berbeda pendapat?'),
+      other:t(`You fooled ${nameOf(target==='max'?'dot':'max')}. Try changing one digit to fool ${nameOf(target)} instead.`,`Kamu mengecoh ${nameOf(target==='max'?'dot':'max')}. Coba ubah satu angka agar ${nameOf(target)} yang salah.`)
+    };
+    $('response').textContent=messages[result]||invalid(result);
+  };
+}
+function drawQuestion(q,target){
+  const bar=left=>{
+    const n=q[left?1:3];
+    return `<div class="shade" role="group" aria-label="${fraction(q,left)}"><b>${fraction(q,left)}</b>
+    <div>${Array.from({length:n},(_,i)=>`<button data-part="${i+1}" aria-label="${t('Shade','Arsir')} ${i+1}/${n}" aria-pressed="false"></button>`).join('')}</div></div>`;
+  };
+  show(t('Your friend wrote this','Soal dari temanmu'),`
+    <p>${t('Tap the last piece you want to shade on each bar. Match the fraction beside it.','Ketuk potongan terakhir yang ingin kamu arsir di tiap batang. Sesuaikan dengan pecahan di sebelahnya.')}</p>
+    ${bar(true)}${bar(false)}
+    <p>${t('Which fraction is bigger?','Pecahan mana yang lebih besar?')}</p>
+    <div class="answers">${[true,false].map(left=>`<button data-bigger="${left}">${fraction(q,left)}</button>`).join('')}</div>
+    <p role="status" id="response"></p>`,'partner');
+  const marks=[0,0];
+  modal.querySelectorAll('.shade').forEach((row,i)=>{
+    const buttons=[...row.querySelectorAll('button')];
+    buttons.forEach((button,j)=>button.onclick=()=>{
+      marks[i]=j+1;
+      buttons.forEach((b,k)=>{b.classList.toggle('paint',k<=j);b.setAttribute('aria-pressed',k===j)});
+      $('response').textContent=t(`Shaded ${marks[i]}/${buttons.length}.`,`Diarsir ${marks[i]}/${buttons.length}.`);
+    });
+  });
+  modal.querySelectorAll('[data-bigger]').forEach(b=>b.onclick=()=>{
+    const i=marks.findIndex((m,k)=>m!==q[k*2]);
+    if(i>=0){
+      const a=q[i*2],n=q[i*2+1];
+      $('response').textContent=t(`Check ${a}/${n}. You shaded ${marks[i]} of the ${n} pieces. How many should be shaded?`,`Periksa ${a}/${n}. Kamu mengarsir ${marks[i]} dari ${n} potongan. Berapa yang perlu diarsir?`);
+      return;
+    }
+    showProof(q,target,b.dataset.bigger==='true');
+  });
+}
+function showProof(q,target,guess){
+  const r=read(q),{left,right,total}=samePieces(q);
+  const whyLost=target==='dot'?t('Dot counted empty pieces of different sizes.','Dot menghitung potongan kosong. Ukurannya berbeda.'):t('Max counted shaded pieces of different sizes.','Max menghitung potongan berwarna. Ukurannya berbeda.');
+  const example=(l,n)=>`<div class="equalLine"><b>${fraction(q,l)} = ${n}/${total}</b><div class="equalBar" aria-hidden="true">${Array.from({length:total},(_,i)=>`<i class="${i<n?'paint':''} ${i>=Math.min(left,right)&&i<n?'extra':''}"></i>`).join('')}</div></div>`;
+  show(guess===r.key?t('You got it!','Tepat!'):t('Look again','Coba lihat lagi'),`
+    <p>${t(`You picked ${fraction(q,guess)}. Split each bar into ${total} equal pieces and compare.`,`Kamu memilih ${fraction(q,guess)}. Bagi tiap batang menjadi ${total} potongan yang sama besar, lalu bandingkan.`)}</p>
+    ${example(true,left)}${example(false,right)}
+    <p class="difference">${fraction(q,r.key)} &gt; ${fraction(q,!r.key)} &nbsp; · &nbsp; ${t('by','selisih')} ${Math.abs(left-right)}/${total}</p>
+    <p>${nameOf(target)} ${t('picked','memilih')} ${fraction(q,r[target])}. ${whyLost}</p>
+    <div class="controls"><button id="another">${t('Swap roles','Tukar peran')}</button><button class="go" id="finish">${t('Back to quiz','Kembali ke kuis')}</button></div>`,'proof');
+  $('another').onclick=()=>writeQuestion(target==='max'?'dot':'max');
+  $('finish').onclick=()=>modal.close();
+}
+
 const $=id=>document.getElementById(id);
 const modal=document.querySelector('dialog');
 let id=false,base=first, rows=base.slice(),selected=0,pos=0,tentative=null,answers=[],transfer=[],hint=0;
 const t=(en,ina)=>id?ina:en;
-const nameOf=w=>w==='pip'?'Pip':'Dot';
+const nameOf=w=>w==='max'?'Max':'Dot';
 const side=left=>left?t('left','kiri'):t('right','kanan');
 const title=()=>t('Both pencils <br>got <em>100%</em>','Dua pensil <br>dapat <em>100</em>');
-const rule=w=>w==='pip'?t('I pick the bigger top number.','Aku pilih angka atas yang lebih besar.'):t('I pick the smaller gap between top and bottom.','Aku cari selisih terkecil antara angka atas dan bawah.');
+const rule=w=>w==='max'?t('I pick the bigger top number.','Aku pilih angka atas yang lebih besar.'):t('I pick the smaller gap between top and bottom.','Aku cari selisih terkecil antara angka atas dan bawah.');
 const caught=w=>rows.findIndex((q,i)=>check(base[i],q)===w);
-const done=()=>caught('pip')>=0&&caught('dot')>=0;
+const done=()=>caught('max')>=0&&caught('dot')>=0;
 const fraction=(q,left)=>left?q[0]+'/'+q[1]:q[2]+'/'+q[3];
 function frac(q,l){
   const i=l?0:2;
@@ -367,7 +519,7 @@ function pal(w){
  return `<div class="character ${w}"><div class="bubble">${hit<0?rule(w):t('Oops! I missed #','Waduh! Aku salah di nomor ')+(hit+1)+'.'}</div>${pencil(w,hit>=0)}<div class="signature">${nameOf(w)} <b>${score}</b></div></div>`;
 }
 function question(q,i){
- const r=read(q),w=check(base[i],q),fixed=w==='pip'||w==='dot';
+ const r=read(q),w=check(base[i],q),fixed=w==='max'||w==='dot';
  const mark=left=>`<span class="choice">${frac(q,left)}${r.key===left?ring:''}</span>`;
  return `<button class="row ${done()&&!fixed?'kept':''} ${fixed?'fixed':''}" data-row="${i}" aria-label="${t('Question','Soal')} ${i+1}. ${fraction(q,true)} ${t('or','atau')} ${fraction(q,false)}. ${t('Keep the correct answer on the','Jawaban tetap di')} ${side(r.key)}. ${fixed||done()?t('Review','Lihat'):t('Edit','Ubah')}">
  <span class="num">${i+1}.</span><span class="pair">${mark(true)}<span class="or">${t('or','atau')}</span>${mark(false)}</span>
@@ -377,13 +529,14 @@ function render(){
  document.documentElement.lang=id?'id':'en';
  document.title=t('Both Pencils Got 100%','Dua Pensil Dapat 100');
  $('brand').innerHTML=icon('book')+t('Fraction puzzle','Teka-teki pecahan');
+ $('create').innerHTML=icon('pen')+t('Write a question','Buat soal');
  $('guide').innerHTML=icon('print')+t('For teachers','Untuk guru');
  $('lang').textContent=t('Bahasa Indonesia','English');
  $('close').ariaLabel=t('Close','Tutup');
  const win=done();
  $('desk').innerHTML=`<article><h1>${win?t('Same key. <br>Two <em>misses.</em>','Keduanya <br><em>terkecoh!</em>'):title()}</h1>
  <p class="lead">${win?t('The pencils kept their shortcuts. You changed what the quiz could tell you.','Kedua pensil masih pakai cara yang sama. Sekarang kamu tahu di mana letak salahnya.'):t('Two shortcuts, two perfect scores. Can you make each pencil miss once? Change one digit in each of two questions.','Bisakah kamu membuat tiap pensil salah sekali? Pilih dua soal dan ubah satu angka di tiap soal.')}</p>
- <section class="pals">${pal('pip')}${pal('dot')}</section>
+ <section class="pals">${pal('max')}${pal('dot')}</section>
  </article>
  <section class="stack"><div class="sheet">
  <div class="clip" aria-hidden="true"></div>
@@ -415,7 +568,7 @@ modal.addEventListener('click',e=>{
 $('lang').onclick=()=>{id=!id;render()};
 function note(q,w){
  const r=read(q),pick=fraction(q,r[w]);
- if(w==='pip')return t(`Pip picked ${pick} because ${Math.max(q[0],q[2])} is the bigger top number.`,`Pip memilih ${pick} karena ${Math.max(q[0],q[2])} adalah angka atas yang lebih besar.`);
+ if(w==='max')return t(`Max picked ${pick} because ${Math.max(q[0],q[2])} is the bigger top number.`,`Max memilih ${pick} karena ${Math.max(q[0],q[2])} adalah angka atas yang lebih besar.`);
  const a=q[1]-q[0],b=q[3]-q[2];
  return t(`Dot picked ${pick}. The gaps were ${q[1]} − ${q[0]} = ${a} and ${q[3]} − ${q[2]} = ${b}.`,`Dot memilih ${pick}. Selisihnya ${q[1]} − ${q[0]} = ${a} dan ${q[3]} − ${q[2]} = ${b}.`);
 }
@@ -428,7 +581,7 @@ function why(q,w){
  const l=read(q).key;
  const [a,b,c,d]=l?q:[q[2],q[3],q[0],q[1]];
  return `<p>${note(q,w)} <b>${fraction(q,l)} ${t('is bigger.','lebih besar.')}</b></p>${strips(q)}
- <p class="explain">${w==='pip'?t(`Look at the shaded parts. Each piece of ${a}/${b} is wider. Even ${c} of the smaller pieces cover less.`,`Lihat arsirannya. Tiap potongan ${a}/${b} lebih lebar. Bahkan ${c} potongan kecil itu masih kurang.`):t(`Look at the empty parts. ${d-c}/${d} is missing from Dot’s choice, more than the ${b-a}/${b} missing from the other bar.`,`Lihat bagian kosongnya. Pilihan Dot masih kurang ${d-c}/${d}. Itu lebih besar daripada kekurangan batang satunya, yaitu ${b-a}/${b}.`)}</p>`;
+ <p class="explain">${w==='max'?t(`Look at the shaded parts. Each piece of ${a}/${b} is wider. Even ${c} of the smaller pieces cover less.`,`Lihat arsirannya. Tiap potongan ${a}/${b} lebih lebar. Bahkan ${c} potongan kecil itu masih kurang.`):t(`Look at the empty parts. ${d-c}/${d} is missing from Dot’s choice, more than the ${b-a}/${b} missing from the other bar.`,`Lihat bagian kosongnya. Pilihan Dot masih kurang ${d-c}/${d}. Itu lebih besar daripada kekurangan batang satunya, yaitu ${b-a}/${b}.`)}</p>`;
 }
 function edit(){
  const q=base[selected],left=read(q).key;
@@ -440,7 +593,7 @@ function edit(){
  <div class="keys">${Array.from({length:9},(_,i)=>`<button data-n="${i+1}">${i+1}</button>`).join('')}</div>
  <div class="controls"><b id="replacement"></b><button id="clue">${icon('help')+t('Hint','Petunjuk')}</button></div>
  <div class="feedback" role="status" id="feedback"></div>
- <div class="predictions" id="predictions"><button data-pick="pip">Pip</button><button data-pick="dot">Dot</button><button data-pick="both">${t('Neither','Tak ada')}</button></div>`,'editor');
+ <div class="predictions" id="predictions"><button data-pick="max">Max</button><button data-pick="dot">Dot</button><button data-pick="both">${t('Neither','Tak ada')}</button></div>`,'editor');
  modal.querySelectorAll('.digit').forEach((b,i)=>b.onclick=()=>{pos=i;tentative=null;drawEdit()});
  modal.querySelectorAll('[data-n]').forEach((b,i)=>b.onclick=()=>{tentative=i+1;drawEdit()});
  modal.querySelectorAll('[data-pick]').forEach(b=>b.onclick=()=>grade(b.dataset.pick));
@@ -458,8 +611,8 @@ function drawEdit(){
  $('replacement').textContent=changed?t('Your edit ','Ubah ')+q[pos]+' → '+tentative:t('Choose a new digit','Pilih angka baru');
  $('predictions').hidden=true;
  const options=moves(q).filter(m=>caught(m.who)<0);
- const m=options.find(m=>m.who==='pip')||options[0];
- const prompt=t('Pip picks the bigger top number. Dot subtracts top from bottom and picks the smaller result.','Pip memilih angka atas yang lebih besar. Dot memilih selisih angka atas dan bawah yang lebih kecil.');
+ const m=options.find(m=>m.who==='max')||options[0];
+ const prompt=t('Max picks the bigger top number. Dot subtracts top from bottom and picks the smaller result.','Max memilih angka atas yang lebih besar. Dot memilih selisih angka atas dan bawah yang lebih kecil.');
  const target=m&&(m.i%2?t('bottom','bawah'):t('top','atas'));
  $('feedback').textContent=!hint?prompt:!m?t('This row can’t catch the pencil you need. Try another question.','Soal ini tidak bisa menjebak pensil yang tersisa. Coba soal lain.'):
  t(`To catch ${nameOf(m.who)}, change the ${target} number on the ${side(m.i<2)}`,`Agar ${nameOf(m.who)} salah, ubah angka ${target} di ${side(m.i<2)}`)+(hint>1?t(' to ',' menjadi ')+m.n:'')+'.';
@@ -471,14 +624,14 @@ function drawEdit(){
   $('feedback').innerHTML=issue+(w==='side'?strips(row):'');
   return;
  }
- $('feedback').innerHTML=t('<b>Who gets this wrong?</b> Pip picks the bigger top number. Dot picks the smaller gap.', '<b>Siapa yang akan salah?</b> Pip memilih angka atas terbesar. Dot memilih selisih terkecil.');
+ $('feedback').innerHTML=t('<b>Who gets this wrong?</b> Max picks the bigger top number. Dot picks the smaller gap.', '<b>Siapa yang akan salah?</b> Max memilih angka atas terbesar. Dot memilih selisih terkecil.');
  $('predictions').hidden=false;
 }
 function invalid(w){
  const errors={
   proper:t('Keep each top number smaller than the bottom number. Both fractions must be below 1.','Angka atas harus lebih kecil dari angka bawah. Kedua pecahan harus kurang dari 1.'),
   equal:t('These fractions are equal. One needs to be bigger.','Kedua pecahan senilai. Salah satunya harus lebih besar.'),
-  top:t('The top numbers match. Pip needs two different top numbers to choose.','Angka atas sama. Pip butuh dua angka atas yang berbeda.'),
+  top:t('The top numbers match. Max needs two different top numbers to choose.','Angka atas sama. Max butuh dua angka atas yang berbeda.'),
   gap:t('Both gaps are the same. Dot needs different gaps to choose.','Selisihnya sama. Dot perlu selisih yang berbeda.'),
   side:t('That moves the answer outside the circle. Keep the circled fraction bigger.','Jawaban jadi berpindah. Pecahan dalam lingkaran harus tetap lebih besar.'),
   change:t('Replace one digit.','Ganti satu angka.')
@@ -504,13 +657,13 @@ function grade(prediction){
  }
  if(caught(w)>=0){
   $('predictions').hidden=true;
-  $('feedback').textContent=t(`That catches ${nameOf(w)} again. Aim for ${nameOf(w==='pip'?'dot':'pip')} this time.`,`${nameOf(w)} sudah salah. Coba buat ${nameOf(w==='pip'?'dot':'pip')} salah sekarang.`);return;
+  $('feedback').textContent=t(`That catches ${nameOf(w)} again. Aim for ${nameOf(w==='max'?'dot':'max')} this time.`,`${nameOf(w)} sudah salah. Coba buat ${nameOf(w==='max'?'dot':'max')} salah sekarang.`);return;
  }
  rows[i]=q;changes.push(i);
  render();reviewOne(i);
 }
 function reviewOne(i){
- const w=check(base[i],rows[i]), other=nameOf(w==='pip'?'dot':'pip');
+ const w=check(base[i],rows[i]), other=nameOf(w==='max'?'dot':'max');
  show(t(`${nameOf(w)} missed #${i+1}!`,`${nameOf(w)} salah di soal ${i+1}!`),`
  <div class="result">${pencil(w,true)}<div>${why(rows[i],w)}</div></div>
  <div class="controls"><button id="back">${(done()?t('See quiz','Lihat soal'):t('Undo edit','Batalkan'))}</button><button class="go" id="next">${done()?t('See both edits','Lihat hasil'):t('Catch ','Giliran ')+other} ${icon('arrow')}</button></div>`);
@@ -524,7 +677,7 @@ function review(){
  <p>${note(rows[i],w)} <strong>${fraction(rows[i],read(rows[i]).key)} ${t('is bigger.','lebih besar.')}</strong></p>${strips(rows[i])}</section>`}).join('')}
  <p>${t('Both pencils used the same shortcuts as before. Only the questions changed.','Cara kedua pensil tetap sama. Yang berubah hanya soalnya.')}</p>
  <div class="controls"><button id="again">${t('New quiz','Soal baru')}</button><button class="go" id="test">${t('Test yourself','Uji diri')+icon('arrow')}</button></div>`);
- $('test').onclick=()=>{answers=[];const group=shuffled(followups);transfer=group.map(list=>shuffled(list).find(q=>!rows.some(r=>r.join()===q.join()||[r[2],r[3],r[0],r[1]].join()===q.join())));test()};
+ $('test').onclick=()=>{answers=[];const group=shuffled(followups);transfer=group.map(list=>shuffled(list).find(q=>!seenPair(q,rows)));test()};
  $('again').onclick=restart;
 }
 function restart(){
@@ -535,14 +688,16 @@ function test(){
  if(i===2){
   const points=answers.filter(Boolean).length;
   show(t('Your turn at the board','Sekarang kamu yang mengajar'),`<p>${t(`You called ${points} out of 2 correctly.`,`Tebakan pertamamu benar ${points} dari 2 kali.`)}</p>
-  <p>${t('Try this with a partner. Write a pair of fractions that fools just Dot. How can you prove it with a drawing?','Coba bersama teman. Buat dua pecahan yang hanya mengecoh Dot. Bisakah kamu membuktikannya dengan gambar?')}</p>
+  <p>${t('Can you write a question that fools just Dot? Pass it to a friend and ask them to shade the bars.','Bisa buat soal yang hanya mengecoh Dot? Minta temanmu membuktikan jawabannya dengan mengarsir dua batang.')}</p>
+  <button id="compose" class="go">${t("Write a question","Buat soal")} ${icon("pen")}</button>
   <div class="controls"><button id="print">${icon('print')+t('Worksheet','Cetak')}</button><button class="go" id="again">${t('New quiz','Soal baru')+icon('arrow')}</button></div>`);
+  $('compose').onclick=()=>writeQuestion();
   $('print').onclick=printQuiz;$('again').onclick=restart;return;
  }
- const r=read(q),who=r.key!==r.pip?'pip':'dot';
+ const r=read(q),who=r.key!==r.max?'max':'dot';
  show(t('Who gets it wrong?','Siapa yang salah?'),`<p>${i+1} / 2 &nbsp; ${t('Which pencil picks the smaller fraction?','Pensil mana yang memilih pecahan lebih kecil?')}</p>
  <div class="bigpair">${frac(q,true)} ${t('or','atau')} ${frac(q,false)}</div>
- <div class="answers">${['pip','dot'].map(w=>`<button data-w="${w}">${nameOf(w)}<small>${rule(w)}</small></button>`).join('')}</div><div id="explanation" role="status"></div>`);
+ <div class="answers">${['max','dot'].map(w=>`<button data-w="${w}">${nameOf(w)}<small>${rule(w)}</small></button>`).join('')}</div><div id="explanation" role="status"></div>`);
  modal.querySelectorAll('[data-w]').forEach(b=>b.onclick=()=>{
   const ok=b.dataset.w===who;answers.push(ok);
   modal.querySelector('.answers').remove();
@@ -550,6 +705,7 @@ function test(){
   $('next').onclick=test;$('next').focus();
  });
 }
+$('create').onclick=()=>writeQuestion();
 $('guide').onclick=()=>{
  show(t('Try it in pairs','Coba berpasangan'),`
  <p>${t('Start with the four questions on the sheet. Ask a partner to circle the larger fraction in each pair. Then try the two shortcuts. Both score 4 out of 4.','Minta temanmu melingkari pecahan yang lebih besar pada tiap soal. Coba juga cara kedua pensil. Keduanya benar 4 dari 4.')}</p>
@@ -567,7 +723,7 @@ function solution(){
  const options=base.map(moves);
  for(let i=0;i<4;i++)for(let j=0;j<4;j++){
   if(i===j)continue;
-  const a=options[i].find(m=>m.who==='pip'), b=options[j].find(m=>m.who==='dot');
+  const a=options[i].find(m=>m.who==='max'), b=options[j].find(m=>m.who==='dot');
   if(a&&b)return [[i,a],[j,b]].map(([k,m])=>`<p><b>#${k+1} &nbsp; ${fraction(m.row,true)} ${t('or','atau')} ${fraction(m.row,false)}</b> &nbsp; ${note(m.row,m.who)} ${fraction(m.row,read(m.row).key)} ${t('is bigger.','lebih besar.')}</p>${strips(m.row)}`).join('');
  }
 }
@@ -576,8 +732,8 @@ function preparePrint(){
  <p>${t('Name','Nama')} __________________________ &nbsp; ${t('Date','Tanggal')} ______________</p>
  <h2>1. ${t('Circle the larger fraction in each pair.','Lingkari pecahan yang lebih besar.')}</h2>
  <p>${t('Now try both shortcuts. Would the pencils get full marks?','Coba cara kedua pensil. Apakah keduanya benar semua?')}</p>
- <div class="printPals">${['pip','dot'].map(w=>'<div>'+pencil(w)+'<span><b>'+nameOf(w)+'</b><br>'+rule(w)+'</span></div>').join('')}</div>
- ${base.map((q,i)=>`<div class="printed"><b>${i+1}.</b> ${frac(q,true)} ${t('or','atau')} ${frac(q,false)} <span>Pip __________</span><span>Dot __________</span></div>`).join('')}
+ <div class="printPals">${['max','dot'].map(w=>'<div>'+pencil(w)+'<span><b>'+nameOf(w)+'</b><br>'+rule(w)+'</span></div>').join('')}</div>
+ ${base.map((q,i)=>`<div class="printed"><b>${i+1}.</b> ${frac(q,true)} ${t('or','atau')} ${frac(q,false)} <span>Max __________</span><span>Dot __________</span></div>`).join('')}
  <h2>2. ${t('Make each pencil miss once.','Buat tiap pensil salah sekali.')}</h2>
  <p>${t('Change one digit in each of two questions. Keep the circled side correct. Use digits 1 to 9. Keep fractions below 1. No ties in value, top number or gap.','Ubah satu angka di masing-masing dari dua soal. Sisi yang dilingkari harus tetap benar. Gunakan angka 1 sampai 9. Jaga pecahan di bawah 1. Nilai, angka atas, dan selisih tidak boleh seri.')}</p>
  <p><span class="myEdits">${t('My edits','Perubahanku')}</span></p>
@@ -590,7 +746,7 @@ function preparePrint(){
  <h2>${t('Why two edits?','Kenapa dua perubahan?')}</h2><p>${t('If one fraction has both more shaded pieces and fewer empty pieces than the other, it must have a larger share shaded. When the pencils agree, they are right. Each question can catch only one pencil.','Jika satu pecahan memiliki lebih banyak potongan diarsir sekaligus lebih sedikit potongan kosong, proporsi yang diarsir pasti lebih besar. Saat kedua pensil sepakat, mereka benar. Satu soal hanya bisa menjebak satu pensil.')}</p>
  <h2>${t('Ask without showing the answer','Tanyakan tanpa menunjukkan jawaban')}</h2>
  <p>${t('Which pencil gets 3/4 vs 4/7 wrong? What about 7/9 vs 3/4? Ask for a drawing and an explanation.','Siapa yang salah saat membandingkan 3/4 dan 4/7? Bagaimana dengan 7/9 dan 3/4? Minta gambar dan alasannya.')}</p>
- <p>Pip &nbsp; 3/4 &gt; 4/7 &nbsp; &nbsp; · &nbsp; &nbsp; Dot &nbsp; 7/9 &gt; 3/4</p>
+ <p>Max &nbsp; 3/4 &gt; 4/7 &nbsp; &nbsp; · &nbsp; &nbsp; Dot &nbsp; 7/9 &gt; 3/4</p>
  <p>${t('A single answer does not tell us which rule a learner used. Listen to their explanation.','Satu jawaban belum menunjukkan cara berpikir siswa. Dengarkan penjelasannya.')}</p></section>`;
 }
 function printQuiz(){modal.close();preparePrint();window.print()}
